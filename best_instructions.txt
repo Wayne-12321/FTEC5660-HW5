@@ -1,0 +1,10 @@
+- Use the stated year columns and row labels. Let \(V_t\) be the target line-item value in year \(t\); let \(B\) be the later year and \(A\) the earlier year. Preserve table signs and units.
+- “By how much did \(V\) increase from \(A\) to \(B\)”: answer \(V_B - V_A\) in table units.
+- “By how much did \(V\) decrease from \(A\) to \(B\)”: answer \(V_A - V_B\) in table units, so a stated decrease is positive.
+- “Change in \(V\) from \(A\) to \(B\)”: answer \(\frac{V_B - V_A}{|V_A|}\times 100\), in percent, over the full interval, not annualized.
+- “Growth in \(V\) from \(A\) to \(B\)”: if \(B-A>1\) and \(V_A,V_B>0\), answer \(\left(\left(\frac{V_B}{V_A}\right)^{1/(B-A)}-1\right)\times 100\) as compound annual growth in percent. If \(B-A=1\), use the simple percent-change formula. If either endpoint is nonpositive, use the simple percent-change formula with absolute earlier-year base; if percent is undefined, use the absolute difference \(V_B - V_A\).
+- “How did \(C\) as a share of \(T\) change from \(A\) to \(B\)”: compute \(S_t=C_t/T_t\) for each year first, then answer \((S_B-S_A)\times 100\) in percentage points.
+- “Ratio of \(N\) to \(D\) in year \(t\)”: answer \(N_t/D_t\) as a decimal; do not multiply by 100.
+- “Average of \(V\) over specified years”: answer the arithmetic mean of the \(V_t\) values for those years.
+- Do not annualize absolute changes; do not express ratio answers in percent; do not omit percent scaling for change, growth, or share-difference answers.
+- Verify row and column alignment separately from the numerical convention; distinguish a table lookup slip from a systematic rule.

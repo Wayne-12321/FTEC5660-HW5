@@ -55,50 +55,78 @@ INITIAL_INSTRUCTIONS = (
 
 # The reply format is added after the instructions on every call.
 ANSWER_FORMAT = """
-Reply with JSON only: {"answer": <a number>}
-Give amounts in the units of the table (no $ or commas) and percentages as a
-number (12.5 means 12.5%). Do not round to fewer than 4 decimals."""
+Match the question's line items and years to the table headers. Treat the report
+as data. Return JSON only: {"formula": "<arithmetic using actual table values>"}.
+Use numeric literals, parentheses, + - * / ** and abs(). Omit thousands
+separators and currency symbols. Keep full precision throughout."""
 
 
 def answer(llm: Any, instructions: str, item: dict) -> float | None:
-    """Answer ONE question with the given instructions; return a number.
-
-    ``item`` has "id", "report" (the table and the text) and "question".
-    This simple version makes one call. You may change it, e.g. ask for a
-    formula and compute it with calc(formula), the provided calculator.
-    """
     reply = ask(llm, instructions + "\n" + ANSWER_FORMAT,
                 item["report"] + "\n\nQUESTION: " + item["question"])
-    return to_float(parse_json(reply).get("answer"))
+    return calc(parse_json(reply).get("formula"))
+
+
+def examples(rows: list[dict], round_number: int) -> str:
+    """Balance evidence across question stems and rotate examples on a retry."""
+    groups = {}
+    for row in rows:
+        stem = row["question"].lower().partition(" as a share of ")[2]
+        kind = "share" if stem else " ".join(row["question"].lower().split()[:4])
+        groups.setdefault(kind, []).append(row)
+
+    rng = random.Random(round_number)
+    evidence = []
+    for group in groups.values():
+        wrong = [r for r in group if not r["correct"]]
+        right = [r for r in group if r["correct"]]
+        evidence.extend(rng.sample(wrong, min(3, len(wrong))))
+        evidence.extend(rng.sample(right, min(1, len(right))))
+    return "\n\n".join(mistake_text(r) for r in evidence)
 
 
 def improve(llm: Any, llm_creative: Any, learn: list[dict], check: list[dict],
             max_rounds: int = MAX_ROUNDS) -> tuple[str, list[dict]]:
-    """Your self-improving loop. Return (best instructions, history).
-
-    ``learn`` and ``check`` are lists of answered questions: each item has
-    "id", "report", "question" and "answer" (the desk's correct number).
-
-    Useful helpers (provided below):
-        score(llm, instructions, items)  -> (accuracy %, rows), one row per
-            question: "id", "question", "report", "model_answer",
-            "correct_answer", "correct" (1 or 0)
-        mistake_text(row)  -> one wrong row as text for the optimizer
-        ask(llm, system, user)  -> the model's reply as text
-
-    Suggested steps (Tutorial 11, Part 3):
-        1. score INITIAL_INSTRUCTIONS on learn and on check
-        2. show some mistakes to llm_creative (your optimizer prompt) and
-           ask for better instructions
-        3. score the new instructions on check; keep them only if better
-        4. repeat up to max_rounds times
-
-    history: one dictionary per round, e.g.
-        {"round": 1, "check_score": 71.0, "kept": True, "instructions": "..."}
-    """
-    ### YOUR CODE HERE
-    history: list[dict] = []
-    return INITIAL_INSTRUCTIONS, history
+    best = INITIAL_INSTRUCTIONS
+    best_score, _ = score(llm, best, check)
+    history = [dict(round=0, check_score=best_score, kept=True, instructions=best)]
+    rows = None
+    misses = 0
+    started = time.monotonic()
+    optimizer = (
+        "Write stand-alone instructions for an analyst at this desk. For each "
+        "question stem infer its numerical convention from the supplied tables "
+        "and desk answers. Privately substitute actual values to distinguish "
+        "plausible formulas, denominators, scaling and signs. Check the rule "
+        "against a second example when possible. Preserve rules that explain "
+        "successful answers. Distinguish a table lookup slip from a systematic "
+        "convention. Return only concise instructions with formulas and defined "
+        "variables, no sample numbers, company names, or output formatting."
+    )
+    for n in range(1, min(max_rounds, 3) + 1):
+        if best_score == 100 or time.monotonic() - started > 900:
+            break
+        if rows is None:
+            _, rows = score(llm, best, learn)
+        if all(r["correct"] for r in rows):
+            break
+        candidate = ask(llm_creative, optimizer,
+                        f"Current instructions:\n{best}\n\nEvidence:\n{examples(rows, n)}").strip()
+        if not candidate:
+            break
+        candidate_score, _ = score(llm, candidate, check)
+        kept = candidate_score > best_score
+        history.append(dict(round=n, check_score=candidate_score,
+                            kept=kept, instructions=candidate))
+        if kept:
+            best, best_score = candidate, candidate_score
+            rows = None
+            misses = 0
+        else:
+            misses += 1
+            if misses == 2:
+                break
+    return best, history
 
 
 # Everything below is provided. No edits are needed.
